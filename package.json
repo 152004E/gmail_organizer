@@ -1,0 +1,13 @@
+{
+  "name": "gmail-organizer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Organizador automático y seguro de Gmail con Google Apps Script + IA (Gemini/Groq), auditoría previa de solo lectura y 8 etiquetas.",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.8"
+  }
+}
