@@ -4,7 +4,10 @@
  * (clic en "+" junto a Archivos -> Secuencia de comandos -> nombre: AuditReport).
  *
  * NO borra, NO archiva y NO marca ningún correo como leído.
- * Ejecuta la función: `runGmailStatusReport`
+ * Funciones disponibles:
+ * - `runGmailStatusReport()`     -> Radiografía completa (conteos exactos + etiquetas + Top 25 en Recibidos).
+ * - `auditInbox()`               -> Top 30 dominios en Recibidos (in:inbox) con conteo de List-Unsubscribe.
+ * - `auditUnlabeledNonStarred()` -> Escaneo paginado de correos sin etiqueta ni ⭐ (Top 50 dominios).
  */
 
 function runGmailStatusReport() {
@@ -82,6 +85,86 @@ function runGmailStatusReport() {
   Logger.log('======================================================');
 }
 
+function auditInbox() {
+  const MAX_THREADS = 300;
+  const threads = GmailApp.search('in:inbox', 0, MAX_THREADS);
+  const bySender = {};
+  let withUnsubscribe = 0;
+
+  for (let i = 0; i < threads.length; i++) {
+    const msg = threads[i].getMessages()[0];
+    const domain = auditReportExtractDomain_(msg.getFrom());
+    const subject = (msg.getSubject() || '(sin asunto)').slice(0, 70);
+    const unsub = Boolean(msg.getHeader('List-Unsubscribe'));
+    if (unsub) withUnsubscribe++;
+
+    if (!bySender[domain]) {
+      bySender[domain] = { count: 0, unsubCount: 0, sampleSubject: subject };
+    }
+    bySender[domain].count++;
+    if (unsub) bySender[domain].unsubCount++;
+  }
+
+  const ranked = Object.keys(bySender)
+    .map((domain) => ({ domain, ...bySender[domain] }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 30);
+
+  Logger.log('======================================================');
+  Logger.log(`AUDITORIA SOLO LECTURA — Hilos analizados: ${threads.length}`);
+  Logger.log(`Con cabecera List-Unsubscribe (newsletters/promos): ${withUnsubscribe}`);
+  ranked.forEach((item, idx) => {
+    Logger.log(
+      `${idx + 1}. [${item.count} correos | unsub:${item.unsubCount}] ${item.domain} — Ej: "${item.sampleSubject}"`,
+    );
+  });
+  Logger.log('======================================================');
+}
+
+function auditUnlabeledNonStarred() {
+  const QUERY = 'has:nouserlabels -is:starred -in:sent -in:drafts -in:trash -in:spam';
+  const startTime = Date.now();
+  const MAX_MS = 270000;
+  const allThreads = auditReportFetchThreads_(QUERY, 3000);
+  const byDomain = {};
+  let analyzed = 0;
+
+  for (let i = 0; i < allThreads.length; i += 100) {
+    if (Date.now() - startTime > MAX_MS) {
+      Logger.log('⏱️ Límite preventivo alcanzado; mostrando reporte con los hilos analizados hasta ahora.');
+      break;
+    }
+    const chunk = allThreads.slice(i, i + 100);
+    const messagesBatch = GmailApp.getMessagesForThreads(chunk);
+    for (let j = 0; j < messagesBatch.length; j++) {
+      const msg = messagesBatch[j][0];
+      if (!msg) continue;
+      analyzed++;
+      const domain = auditReportExtractDomain_(msg.getFrom());
+      const subject = (msg.getSubject() || '(sin asunto)').slice(0, 65);
+      if (!byDomain[domain]) {
+        byDomain[domain] = { count: 0, sampleSubject: subject };
+      }
+      byDomain[domain].count++;
+    }
+  }
+
+  const ranked = Object.keys(byDomain)
+    .map((domain) => ({ domain, ...byDomain[domain] }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 50);
+
+  Logger.log('======================================================');
+  Logger.log(`SIN ETIQUETA Y SIN ESTRELLA — Hilos encontrados: ${allThreads.length} | Analizados: ${analyzed}`);
+  Logger.log(`Dominios únicos: ${Object.keys(byDomain).length}`);
+  Logger.log('TOP 50 DOMINIOS CANDIDATOS A LIMPIAR / ETIQUETAR:');
+  Logger.log('------------------------------------------------------');
+  ranked.forEach((item, idx) => {
+    Logger.log(`${idx + 1}. [${item.count}] ${item.domain} — Ej: "${item.sampleSubject}"`);
+  });
+  Logger.log('======================================================');
+}
+
 function auditReportCount_(query, maxCap) {
   let total = 0;
   let start = 0;
@@ -93,6 +176,20 @@ function auditReportCount_(query, maxCap) {
     start += pageSize;
   }
   return total;
+}
+
+function auditReportFetchThreads_(query, maxTotal) {
+  const all = [];
+  let start = 0;
+  const pageSize = 500;
+  while (all.length < maxTotal) {
+    const batch = GmailApp.search(query, start, Math.min(pageSize, maxTotal - all.length));
+    if (!batch.length) break;
+    for (let i = 0; i < batch.length; i++) all.push(batch[i]);
+    if (batch.length < pageSize) break;
+    start += pageSize;
+  }
+  return all;
 }
 
 function auditReportExtractDomain_(fromRaw) {

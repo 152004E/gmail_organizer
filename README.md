@@ -20,8 +20,9 @@ Organizador automático, auditable y **100% seguro** para Gmail. Corre gratis y 
 ```text
 gmail-organizer/
 ├── gas/
-│   ├── Code.gs              # Motor principal para pegar en script.google.com
-│   └── AuditReport.gs       # Reporte de solo lectura (conteos exactos + Top 25)
+│   ├── Code.gs              # Organizador principal (8 etiquetas, Capa 1 + IA Capa 2, triggers)
+│   ├── TrashCleaner.gs      # Limpieza segura a Papelera de correos viejos (before:YYYY/MM/01)
+│   └── AuditReport.gs       # Auditorías y radiografía 100% solo lectura
 ├── src/
 │   └── classifier.js        # Módulo ESM espejo del motor de reglas (Capa 1)
 ├── tests/
@@ -70,7 +71,9 @@ gmail-organizer/
 
 1. Entra a **[script.google.com](https://script.google.com)** y crea un **Nuevo proyecto** (`Gmail Organizer`).
 2. Reemplaza el contenido de `Código.gs` por [`gas/Code.gs`](./gas/Code.gs) y guarda (`Ctrl + S`).
-3. *(Opcional)* Crea un segundo archivo llamado `AuditReport` (`+` → Secuencia de comandos) y pega [`gas/AuditReport.gs`](./gas/AuditReport.gs).
+3. *(Opcional)* Agrega los archivos complementarios en el mismo proyecto (`+` → Secuencia de comandos):
+   - `TrashCleaner` → pega [`gas/TrashCleaner.gs`](./gas/TrashCleaner.gs) (limpieza segura a Papelera de correos viejos).
+   - `AuditReport` → pega [`gas/AuditReport.gs`](./gas/AuditReport.gs) (auditorías y radiografía solo lectura).
 4. **Paso 1 — Auditar sin tocar nada:** Ejecuta `runGmailStatusReport` o `auditUnlabeledNonStarred`.
 5. **Paso 2 — Simular antes de mover nada:**
    - `runDryRun` (simula la clasificación de los 50 correos más recientes).
